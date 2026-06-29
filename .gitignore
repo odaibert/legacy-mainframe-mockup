@@ -1,0 +1,16 @@
+target/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/
+# landing pad runtime contents (the directory itself is created at runtime)
+src/main/liberty/config/landing-pad/
+
+# macOS metadata
+.DS_Store
+
+# Environment secrets
+.env
+set-env-local.sh

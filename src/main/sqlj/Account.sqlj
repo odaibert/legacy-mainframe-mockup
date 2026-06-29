@@ -1,0 +1,50 @@
+/*
+ * Account.sqlj  (DOCUMENTATION ONLY - not compiled by this mockup)
+ * --------------------------------------------------------------------------
+ * This file shows the ORIGINAL production form of the data-access layer:
+ * STATIC SQL embedded with SQLJ.
+ *
+ * Production build/bind pipeline (out of scope for this runnable mockup):
+ *   1. SQLJ translator turns this .sqlj into a .java + a serialized profile.
+ *   2. db2sqljbind binds the profile into packages on the Db2 for z/OS subsystem.
+ *   3. Bind/customization scripts are versioned and migrated via CA Harvest (SSC).
+ *
+ * The runnable mockup expresses the IDENTICAL SQL using JDBC PreparedStatements
+ * against the real db2 jcc driver - see com.example.legacy.db.AccountDao.
+ */
+package com.example.legacy.db.sqlj;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+import sqlj.runtime.ResultSetIterator;
+
+import com.example.legacy.db.Account;
+
+#sql iterator AccountIterator(int ID, String OWNER, BigDecimal BALANCE);
+
+public class AccountSqlj {
+
+    /** Static SQL INSERT (bound at build time). */
+    public void insert(String owner, BigDecimal balance) throws java.sql.SQLException {
+        #sql {
+            INSERT INTO ACCOUNTS (OWNER, BALANCE)
+            VALUES (:owner, :balance)
+        };
+    }
+
+    /** Static SQL cursor (bound at build time). */
+    public List<Account> findAll() throws java.sql.SQLException {
+        List<Account> out = new ArrayList<Account>();
+        AccountIterator it;
+        #sql it = {
+            SELECT ID, OWNER, BALANCE FROM ACCOUNTS ORDER BY ID
+        };
+        while (it.next()) {
+            out.add(new Account(it.ID(), it.OWNER(), it.BALANCE()));
+        }
+        it.close();
+        return out;
+    }
+}

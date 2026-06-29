@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<server description="Legacy Mainframe Mockup - Open Liberty (WAS-family runtime)">
+
+    <!-- =========================================================
+         Features. Open Liberty's wasJmsServer/wasJmsClient are the
+         direct lineage of the WebSphere Application Server Service
+         Integration Bus (SIBus); javaMail is the WAS built-in mail
+         provider equivalent.
+         ========================================================= -->
+    <featureManager>
+        <feature>jsp-2.3</feature>
+        <feature>servlet-4.0</feature>
+        <feature>jdbc-4.2</feature>
+        <feature>jndi-1.0</feature>
+        <feature>wasJmsServer-1.0</feature>
+        <feature>wasJmsClient-2.0</feature>
+        <feature>javaMail-1.6</feature>
+        <feature>localConnector-1.0</feature>
+    </featureManager>
+
+    <httpEndpoint id="defaultHttpEndpoint" host="*" httpPort="9080" httpsPort="9443"/>
+
+    <!-- =========================================================
+         Db2 on z/OS  ->  real IBM Db2 (Docker) + real db2jcc driver.
+         Production uses the Type-2 (native-client) driver; locally we
+         connect Type-4 (pure Java) because Type-2 requires the Db2
+         client native libraries (Db2 Connect), which are not available
+         on macOS / Apple Silicon. Same db2jcc jar, same SQL.
+         ========================================================= -->
+    <library id="db2-jcc">
+        <file name="${env.HOME}/.m2/repository/com/ibm/db2/jcc/11.5.9.0/jcc-11.5.9.0.jar"/>
+    </library>
+
+    <dataSource id="db2ds" jndiName="jdbc/db2ds">
+        <jdbcDriver libraryRef="db2-jcc"/>
+        <!-- driverType 4 (Type-4) is implied by serverName+portNumber -->
+        <properties.db2.jcc serverName="localhost" portNumber="50000"
+                            databaseName="TESTDB"
+                            user="db2inst1" password="db2password"/>
+        <connectionManager maxPoolSize="10" connectionTimeout="20s"/>
+    </dataSource>
+
+    <!-- =========================================================
+         WAS SIBus  ->  Liberty embedded messaging engine (SIBus lineage).
+         A queue destination on the engine, plus a JMS connection factory
+         and JMS queue that the application looks up via JNDI.
+         ========================================================= -->
+    <messagingEngine id="defaultME">
+        <queue id="LANDING.QUEUE" maxQueueDepth="5000"/>
+    </messagingEngine>
+
+    <jmsQueueConnectionFactory jndiName="jms/legacyQCF">
+        <properties.wasJms/>
+    </jmsQueueConnectionFactory>
+
+    <jmsQueue id="legacyQueue" jndiName="jms/legacyQueue">
+        <properties.wasJms queueName="LANDING.QUEUE"/>
+    </jmsQueue>
+
+    <!-- =========================================================
+         WAS built-in mail provider routed to the PSPC mailhub
+         ->  GreenMail SMTP (satellite container) on localhost:3025.
+         ========================================================= -->
+    <mailSession id="pspcMailhub" mailSessionID="pspcMailhub"
+                 jndiName="mail/pspcMailhub" description="PSPC mailhub (GreenMail)"
+                 host="localhost" user="legacyapp" password="ignored"
+                 from="legacyapp@pspc.local" transportProtocol="smtp">
+        <property name="mail.smtp.port" value="3025"/>
+        <property name="mail.smtp.auth" value="false"/>
+        <!-- Pin the EHLO/HELO name so javax.mail does NOT call
+             InetAddress.getCanonicalHostName() (which stalls ~30s on a macOS
+             ".local" mDNS reverse lookup and causes an SMTP timeout/EOF). -->
+        <property name="mail.smtp.localhost" value="localhost"/>
+        <property name="mail.smtp.connectiontimeout" value="10000"/>
+        <property name="mail.smtp.timeout" value="10000"/>
+    </mailSession>
+
+    <!-- =========================================================
+         Mainframe MSFT landing pad (file share)  ->  local directory.
+         ========================================================= -->
+    <jndiEntry jndiName="files/landingPad" value="${server.config.dir}/landing-pad"/>
+
+    <!-- Application (built by liberty-maven-plugin, finalName=legacy) -->
+    <webApplication contextRoot="/" location="legacy.war" name="legacy"/>
+
+    <logging consoleLogLevel="INFO"/>
+</server>

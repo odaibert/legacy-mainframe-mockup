@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:jee="http://www.springframework.org/schema/jee"
+       xsi:schemaLocation="
+         http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+         http://www.springframework.org/schema/jee http://www.springframework.org/schema/jee/spring-jee.xsd">
+
+    <!-- =========================================================
+         JNDI resources provided by Open Liberty (server.xml).
+         Looked up by their global jndiName (resource-ref=false).
+         ========================================================= -->
+    <jee:jndi-lookup id="db2DataSource"        jndi-name="jdbc/db2ds"/>
+    <jee:jndi-lookup id="jmsConnectionFactory" jndi-name="jms/legacyQCF"/>
+    <jee:jndi-lookup id="legacyQueue"          jndi-name="jms/legacyQueue"/>
+    <jee:jndi-lookup id="mailSession"          jndi-name="mail/pspcMailhub"/>
+    <jee:jndi-lookup id="landingPadPath"       jndi-name="files/landingPad"/>
+
+    <!-- ===== Db2 DAO: static SQL (SQLJ) equivalent over the real db2jcc driver ===== -->
+    <bean id="accountDao" class="com.example.legacy.db.AccountDao" init-method="ensureSchema">
+        <constructor-arg ref="db2DataSource"/>
+    </bean>
+
+    <!-- ===== JMS: Spring JMS over the Liberty SIBus-lineage engine ===== -->
+    <bean id="jmsTemplate" class="org.springframework.jms.core.JmsTemplate">
+        <property name="connectionFactory" ref="jmsConnectionFactory"/>
+        <property name="defaultDestination" ref="legacyQueue"/>
+    </bean>
+    <bean id="xmlMessageProducer" class="com.example.legacy.jms.XmlMessageProducer">
+        <constructor-arg ref="jmsTemplate"/>
+    </bean>
+    <bean id="xmlMessageListener" class="com.example.legacy.jms.XmlMessageListener"/>
+    <bean id="jmsListenerContainer"
+          class="org.springframework.jms.listener.DefaultMessageListenerContainer">
+        <property name="connectionFactory" ref="jmsConnectionFactory"/>
+        <property name="destination" ref="legacyQueue"/>
+        <property name="messageListener" ref="xmlMessageListener"/>
+    </bean>
+
+    <!-- ===== Mail: real javax.mail via the Liberty mail provider ===== -->
+    <bean id="mailService" class="com.example.legacy.mail.MailService">
+        <constructor-arg ref="mailSession"/>
+    </bean>
+
+    <!-- ===== MSFT landing pad file I/O ===== -->
+    <bean id="landingPadService" class="com.example.legacy.files.LandingPadService">
+        <constructor-arg ref="landingPadPath"/>
+    </bean>
+</beans>
